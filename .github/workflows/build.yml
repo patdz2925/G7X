@@ -1,0 +1,104 @@
+name: Build IPA
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Unsigned IPA
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version and install XcodeGen
+        run: |
+          xcodebuild -version
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build G7X Studio for iOS (Release)
+        run: |
+          set -euo pipefail
+
+          PROJECT_PATH=$(find . -maxdepth 1 -name "*.xcodeproj" -print -quit)
+          if [ -z "$PROJECT_PATH" ]; then
+            echo "Error: No .xcodeproj found after xcodegen generate." >&2
+            exit 1
+          fi
+
+          SCHEME=$(python3 - "$PROJECT_PATH" <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          project_path = sys.argv[1]
+          raw = subprocess.check_output(
+              ["xcodebuild", "-list", "-json", "-project", project_path],
+              text=True,
+          )
+          data = json.loads(raw)
+          schemes = data.get("project", {}).get("schemes", [])
+          if schemes:
+              print(schemes[0])
+          else:
+              print(os.path.splitext(os.path.basename(project_path))[0])
+          PY
+          )
+
+          echo "Building $PROJECT_PATH (scheme: $SCHEME)..."
+          xcodebuild \
+            -project "$PROJECT_PATH" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log
+
+      - name: Package G7XStudio.ipa
+        run: |
+          set -euo pipefail
+
+          PRODUCTS_DIR="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos"
+          APP_PATH="$PRODUCTS_DIR/G7XStudio.app"
+          if [ ! -d "$APP_PATH" ]; then
+            APP_PATH=$(find "$PRODUCTS_DIR" -maxdepth 1 -name "*.app" -print -quit)
+          fi
+
+          if [ -z "$APP_PATH" ] || [ ! -d "$APP_PATH" ]; then
+            echo "Error: Built G7XStudio.app not found in $PRODUCTS_DIR." >&2
+            exit 1
+          fi
+
+          rm -rf Payload G7XStudio.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/G7XStudio.app
+          zip -qry G7XStudio.ipa Payload
+          ls -lh G7XStudio.ipa
+
+      - name: Upload G7XStudio.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: G7XStudio-ipa
+          path: G7XStudio.ipa
+          if-no-files-found: error
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
