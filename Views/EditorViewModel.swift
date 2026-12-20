@@ -205,11 +205,26 @@ final class EditorViewModel {
         let url = originalURL
         let isRaw = exif.isRaw
         let allPresets = PresetCatalog.builtInPresets + userPresets
+        let snapParams = parameters
+        let wantsUncropped = (selectedTab == .crop)
 
         Task {
             let orig = await renderActor.loadOriginalPreview(url: url, isRaw: isRaw)
             self.originalCGImage = orig
-            self.scheduleRender(immediate: true)
+
+            let initialOutput = await renderActor.renderEdited(
+                url: url,
+                isRaw: isRaw,
+                params: snapParams,
+                includeUncroppedFrame: wantsUncropped
+            )
+            if let cg = initialOutput.finalImage {
+                self.renderedCGImage = cg
+            }
+            if let uncropped = initialOutput.uncroppedImage {
+                self.uncroppedCGImage = uncropped
+            }
+            self.histogram = initialOutput.histogram
 
             let thumbs = await renderActor.renderPresetThumbnails(url: url, isRaw: isRaw, presets: allPresets)
             self.presetThumbnails = thumbs

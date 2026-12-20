@@ -63,7 +63,7 @@ struct PhotoEditorView: View {
                     viewModel.applyExifSuggestedPreset(in: modelContext)
                 }
             )
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.large, .medium])
         }
         .sheet(isPresented: $showExportSheet) {
             ExportSheetView(
@@ -76,7 +76,7 @@ struct PhotoEditorView: View {
                     )
                 ]
             )
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.large, .medium])
         }
         .sheet(isPresented: $showSettingsSheet) {
             SettingsView()

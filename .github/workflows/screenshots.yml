@@ -172,6 +172,12 @@ jobs:
 
           xcrun simctl install booted "$APP_PATH"
 
+          # Warm-up launch so initial SwiftData sample photo & thumbnail seeding finishes cleanly
+          xcrun simctl launch booted "$BUNDLE_ID" -screen library -loadSampleData -noAnimation
+          sleep 6
+          xcrun simctl terminate booted "$BUNDLE_ID" 2>/dev/null || true
+          sleep 1
+
           SCREENS=(
             "library"
             "batch"
